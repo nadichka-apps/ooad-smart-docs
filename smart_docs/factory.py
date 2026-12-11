@@ -7,6 +7,8 @@ from typing import Callable
 
 from smart_docs.document import Document
 from smart_docs.ocr import OcrEngine
+from smart_docs.ocr import TesseractAdapter
+from smart_docs.document import ImageDocument, TextDocument
 
 Creator = Callable[[Path], Document]
 
@@ -19,10 +21,22 @@ class DocumentFactory:
     """
 
     def __init__(self, ocr: OcrEngine | None = None):
-        raise NotImplementedError
+        self._ocr = ocr if ocr is not None else TesseractAdapter()
+        self._registry: dict[str, Creator] = {}
+        for extension in (".txt", ".md"):
+            self.register(extension, lambda path: TextDocument(path))
+        for extension in (".png", ".jpg", ".jpeg", ".tif", ".tiff"):
+            self.register(extension, lambda path: ImageDocument(path, self._ocr))
 
     def register(self, extension: str, creator: Creator) -> None:
-        raise NotImplementedError
+        normalized = extension.lower()
+        if not normalized.startswith("."):
+            normalized = "." + normalized
+        self._registry[normalized] = creator
 
     def create(self, path: str | Path) -> Document:
-        raise NotImplementedError
+        file_path = Path(path)
+        creator = self._registry.get(file_path.suffix.lower())
+        if creator is None:
+            raise ValueError(f"Unsupported document extension: {file_path.suffix}")
+        return creator(file_path)
